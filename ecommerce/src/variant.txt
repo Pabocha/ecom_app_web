@@ -1,0 +1,709 @@
+
+
+**Contexte et Rappel de notre Architecture :**
+Nous avons mis en place un système de variantes de produits e-commerce basé sur un arbre de données dynamique à profondeur variable (`variant_tree`).
+Pour rappel, voici comment fonctionne notre structure (basée sur notre fichier `variant.txt`) :
+* **L'ordre des sélecteurs** est dicté dynamiquement par le tableau `"structure"`. Par exemple : `["color", "ram", "storage"]`.
+* **Les libellés en français** doivent être récupérés dans la clé `"attribute_name"` (ex: `"Couleur"`, `"Ram"`, `"Stockage"`).
+* **L'arborescence** s'organise avec des nœuds parents et des `children`. Par exemple, l'utilisateur sélectionne d'abord `"Bleu"` (Couleur), ce qui lui ouvre les options `"2 Go"` ou `"4 Go"` (Ram), et s'il clique sur `"2 Go"`, cela lui affiche les options `"16 Go"`, `"32 Go"` ou `"64 Go"` (Stockage). Une fois le dernier niveau atteint, on obtient l'objet final contenant l'identifiant de la variante (`id`), son code `sku` et son `stock`.
+
+**Nouvel Objectif : Logique de déclenchement sur les "Product Cards" (Cartes Produits)**
+Je souhaite maintenant implémenter ce comportement directement au clic sur le bouton "Ajouter au panier" de mes cartes produits (Page d'accueil, listes de catégories, etc.) et non plus sur la page détail. Le flux logique doit suivre ces deux étapes :
+**Étape 1 : Vérification initiale du produit (Gardien)**
+* Au clic sur "Ajouter au panier", l'application vérifie d'abord la propriété booléenne **`has_variant`** dans l'objet `product` de la carte.
+* **Si `has_variant: false` :** Le produit est standard. On l'ajoute directement au panier.
+* **Si `has_variant: true` :** L'ajout immédiat est bloqué. L'application doit déclencher un appel API vers notre endpoint (ex: `/api/v1/products/{id}/variants-list/`) pour récupérer le `variant_tree`.
+  
+**Étape 2 : Chargement et Rendu Dynamique de l'Arbre**
+* Pendant l'appel API, la carte produit affiche un état de chargement (*loading*).
+* Une fois le JSON reçu, une interface contextuelle (popover, mini-modale ou volet déroulant lié à la carte) s'ouvre.
+* Tu dois générer les sélecteurs d'options de manière 100 % dynamique en suivant l'ordre de la `"structure"` reçue, en affichant les `"attribute_name"` en français, et en guidant l'utilisateur à travers les `children` jusqu'à la sélection finale d'un SKU valide et disponible en stock.
+
+Donne-moi la stratégie et le code frontend complet pour gérer ce flux asynchrone (Vérification `has_variant` $\rightarrow$ Appel API $\rightarrow$ Rendu de l'arbre d'options) de manière totalement isolée pour chaque carte produit.
+
+{
+    "product_id": 6,
+    "score": 0.2,
+    "reason": "trending_fallback",
+    "product": {
+        "id": 6,
+        "name": "Samsung Galaxy S24 Ultra 512GB",
+        "image": "http://localhost:8000/media/photo-1610945265064-0e34e5519bbf.jfif",
+        "base_price": "400000.00",
+        "category": 3,
+        "pricing_display": {
+            "type": "tiers",
+            "display_text": "350000 - 400000 XOF",
+            "min_price": 350000.0,
+            "max_price": 400000.0,
+            "base_price": 400000.0,
+            "currency": "XOF",
+            "tiers_count": 2
+        },
+        "total_stock": 139,
+        "stock_quantity": 10,
+        "min_order_quantity": 1,
+        "average_rating": 0.0,
+        "numbers_reviews": 0,
+        "is_sponsored": false,
+        "has_variant": true,
+        "shop": 1,
+        "shop_name": "NG SOMBA",
+        "shop_is_verified": false,
+        "seller_id": 1,
+        "base_price_currency": "XOF",
+        "country_origin": ""
+    }
+},
+
+{
+    "structure": [
+        "color",
+        "ram",
+        "storage"
+    ],
+    "variants": [
+        {
+            "value": "Bleu",
+            "children": [
+                {
+                    "value": "2 Go",
+                    "children": [
+                        {
+                            "value": "16 Go",
+                            "children": [
+                                {
+                                    "id": 7,
+                                    "sku": "6-45f5518e",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        },
+                                        {
+                                            "id": 13,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "2 Go",
+                                            "code": "2go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 7,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "16 Go",
+                                            "code": "16go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "32 Go",
+                            "children": [
+                                {
+                                    "id": 8,
+                                    "sku": "6-180973a6",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 8,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "32 Go",
+                                            "code": "32go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        },
+                                        {
+                                            "id": 13,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "2 Go",
+                                            "code": "2go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "64 Go",
+                            "children": [
+                                {
+                                    "id": 9,
+                                    "sku": "6-7e8f7329",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 9,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "64 Go",
+                                            "code": "64go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        },
+                                        {
+                                            "id": 13,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "2 Go",
+                                            "code": "2go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "value": "4 Go",
+                    "children": [
+                        {
+                            "value": "32 Go",
+                            "children": [
+                                {
+                                    "id": 10,
+                                    "sku": "6-ab99f966",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 8,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "32 Go",
+                                            "code": "32go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        },
+                                        {
+                                            "id": 14,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "4 Go",
+                                            "code": "4go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "64 Go",
+                            "children": [
+                                {
+                                    "id": 11,
+                                    "sku": "6-16a9a987",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 9,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "64 Go",
+                                            "code": "64go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        },
+                                        {
+                                            "id": 14,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "4 Go",
+                                            "code": "4go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "128 Go",
+                            "children": [
+                                {
+                                    "id": 12,
+                                    "sku": "6-20862740",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 10,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "128 Go",
+                                            "code": "128go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        },
+                                        {
+                                            "id": 14,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "4 Go",
+                                            "code": "4go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "value": "16 Go",
+                    "children": [
+                        {
+                            "value": "128 Go",
+                            "children": [
+                                {
+                                    "id": 13,
+                                    "sku": "6-da0ac679",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 16,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "16 Go",
+                                            "code": "16go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 10,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "128 Go",
+                                            "code": "128go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "256 Go",
+                            "children": [
+                                {
+                                    "id": 14,
+                                    "sku": "6-c2fd0e0b",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 16,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "16 Go",
+                                            "code": "16go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 11,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "256 Go",
+                                            "code": "256go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 4,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Bleu",
+                                            "code": "blue",
+                                            "hex_color": "#024dfa"
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "value": "Blanc",
+            "children": [
+                {
+                    "value": "8 Go",
+                    "children": [
+                        {
+                            "value": "64 Go",
+                            "children": [
+                                {
+                                    "id": 15,
+                                    "sku": "6-6c6f7300",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 1,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Blanc",
+                                            "code": "white",
+                                            "hex_color": "#FFF"
+                                        },
+                                        {
+                                            "id": 9,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "64 Go",
+                                            "code": "64go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 15,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "8 Go",
+                                            "code": "8go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "128 Go",
+                            "children": [
+                                {
+                                    "id": 16,
+                                    "sku": "6-afc418fd",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 1,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Blanc",
+                                            "code": "white",
+                                            "hex_color": "#FFF"
+                                        },
+                                        {
+                                            "id": 10,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "128 Go",
+                                            "code": "128go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 15,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "8 Go",
+                                            "code": "8go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "256 Go",
+                            "children": [
+                                {
+                                    "id": 17,
+                                    "sku": "6-a0c0bdb7",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 1,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Blanc",
+                                            "code": "white",
+                                            "hex_color": "#FFF"
+                                        },
+                                        {
+                                            "id": 11,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "256 Go",
+                                            "code": "256go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 15,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "8 Go",
+                                            "code": "8go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "value": "16 Go",
+                    "children": [
+                        {
+                            "value": "128 Go",
+                            "children": [
+                                {
+                                    "id": 18,
+                                    "sku": "6-ecaae3c1",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 16,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "16 Go",
+                                            "code": "16go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 1,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Blanc",
+                                            "code": "white",
+                                            "hex_color": "#FFF"
+                                        },
+                                        {
+                                            "id": 10,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "128 Go",
+                                            "code": "128go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "value": "256 Go",
+                            "children": [
+                                {
+                                    "id": 19,
+                                    "sku": "6-be778ad0",
+                                    "stock": 10,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 16,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "16 Go",
+                                            "code": "16go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 1,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Blanc",
+                                            "code": "white",
+                                            "hex_color": "#FFF"
+                                        },
+                                        {
+                                            "id": 11,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "256 Go",
+                                            "code": "256go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "value": "32 Go",
+                    "children": [
+                        {
+                            "value": "256 Go",
+                            "children": [
+                                {
+                                    "id": 20,
+                                    "sku": "6-dd25a02d",
+                                    "stock": 9,
+                                    "weight": null,
+                                    "price_override": null,
+                                    "price_override_currency": null,
+                                    "custom_attributes": [],
+                                    "attributes": [
+                                        {
+                                            "id": 1,
+                                            "attribute_id": 1,
+                                            "attribute_code": "color",
+                                            "attribute_name": "Couleur",
+                                            "value": "Blanc",
+                                            "code": "white",
+                                            "hex_color": "#FFF"
+                                        },
+                                        {
+                                            "id": 11,
+                                            "attribute_id": 3,
+                                            "attribute_code": "storage",
+                                            "attribute_name": "Stockage",
+                                            "value": "256 Go",
+                                            "code": "256go",
+                                            "hex_color": null
+                                        },
+                                        {
+                                            "id": 17,
+                                            "attribute_id": 6,
+                                            "attribute_code": "ram",
+                                            "attribute_name": "Ram",
+                                            "value": "32 Go",
+                                            "code": "32go",
+                                            "hex_color": null
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

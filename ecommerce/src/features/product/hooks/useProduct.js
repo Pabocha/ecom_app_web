@@ -17,10 +17,12 @@ export function useProduct(id) {
   });
 }
 
-export function useRecommendations(params = {}) {
+// MODIFICATION ICI — options: enabled, staleTime, etc. (backwards-compatible)
+export function useRecommendations(params = {}, options = {}) {
   return useQuery({
     queryKey: ["product-recommendations", params],
     queryFn: () => productService.getRecommendations(params),
+    ...options,
   });
 }
 
@@ -51,12 +53,33 @@ export function useProductVariant(id) {
   })
 }
 
-// # ---------------- praties images product
-
-export function useProductGallery(id) {
+export function useProductDetailShop(shopId) {
   return useQuery({
-    queryKey: ["product-gallery", id],
-    queryFn: () => productService.getProductGallery(id),
-    enabled: !!id,
+    queryKey: ["detail-shop", shopId],
+    queryFn: () => productService.getProductDetailShop(shopId),
+    enabled: !!shopId,
   })
+}
+
+export function useRecentlyViewed() {
+  return useQuery({
+    queryKey: ["recently-viewed"],
+    queryFn: () => productService.getRecentlyViewed(),
+    staleTime: 1000 * 60 * 2,
+    retry: 1,
+  });
+}
+
+export function useAddRecentlyViewed() {
+  return useMutation({
+    mutationFn: (productId) => productService.addRecentlyViewed(productId),
+  });
+}
+
+export function useProductsByCategorySlug(slug) {
+  return useQuery({
+    queryKey: ["products-by-category-slug", slug],
+    queryFn: () => productService.getProductsByCategorySlug(slug),
+    enabled: !!slug,
+  });
 }

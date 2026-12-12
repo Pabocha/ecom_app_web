@@ -1,61 +1,41 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/features/cart/hooks/useCart';
-import { featuredProducts, categoryProducts, allFlashDeals } from '@/data/data.js';
+import { featuredProducts, categoryProducts } from '@/data/data.js';
+import { useFlashSales } from '@/features/marketing/hooks/useMarketing';
 import ProductCard from '@/features/product/components/ProductCard.jsx';
 import { Grid3X3, LayoutList, SlidersHorizontal } from 'lucide-react';
-
-const normalizeCatProduct = p => ({
-  ...p,
-  badges: p.badges || (p.badge ? [p.badge.toLowerCase()] : p.isNew ? ['new'] : []),
-  discount: p.discount || (p.oldPrice ? `-${Math.round((1 - p.price / p.oldPrice) * 100)}%` : null),
-  cartKey: 'cat',
-});
-
-const allProducts = [
-  ...featuredProducts.map(p => ({ ...p, cartKey: 'featured' })),
-  ...allFlashDeals.map(d => ({
-    ...d,
-    supplier: d.supplier || 'TradeHub Flash',
-    rating: d.rating || 4.5,
-    reviews: d.reviews || 100,
-    verified: true,
-    badges: ['sale'],
-    oldPrice: d.oldPrice || Math.round(d.price * 1.4),
-    cartKey: 'flash',
-  })),
-  ...Object.values(categoryProducts).flat().map(normalizeCatProduct),
-];
+import { buildAllProducts, filterAllProducts } from '@/utils/helpers';
+import { useFavoriteCards } from '@/features/favorites/hooks/useFavorites';
 
 const categories = ['Tous', ...new Set(Object.keys(categoryProducts))];
 
 export default function AllProductsPage() {
   const navigate = useNavigate();
-  const { addToCart } = useCart();
+  const { addToCart, addingId } = useCart();
+  const { isFavorited, toggleFavorite } = useFavoriteCards();
   const [activeCat, setActiveCat] = useState('Tous');
   const [sort, setSort] = useState('popular');
   const [view, setView] = useState('grid');
 
-  const filtered = useMemo(() => {
-    let items = activeCat === 'Tous'
-      ? allProducts
-      : allProducts.filter(p => p.category === activeCat || p.subcat || true);
+  const { data: sales = [] } = useFlashSales(100);
 
-    if (activeCat !== 'Tous') {
-      const catProducts = categoryProducts[activeCat] || [];
-      const catNames = catProducts.map(cp => cp.name);
-      items = items.filter(p => catNames.includes(p.name));
-    }
+  const flashProducts = useMemo(() => {
+    const seen = new Set();
+    const all = [];
+    sales.forEach(sale =>
+      (sale.products || []).forEach(p => {
+        if (seen.has(p.id)) return;
+        seen.add(p.id);
+        all.push(p);
+      })
+    );
+    return all;
+  }, [sales]);
 
-    items = [...new Map(items.map(p => [p.id, p])).values()];
+  const allProducts = useMemo(() => buildAllProducts(featuredProducts, flashProducts, categoryProducts), [flashProducts]);
 
-    if (sort === 'priceAsc') items.sort((a, b) => a.price - b.price);
-    else if (sort === 'priceDesc') items.sort((a, b) => b.price - a.price);
-    else if (sort === 'new') items.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
-    else items.sort((a, b) => b.reviews - a.reviews);
-
-    return items;
-  }, [activeCat, sort]);
+  const filtered = useMemo(() => filterAllProducts(allProducts, { activeCat, sort, categoryProducts }), [activeCat, sort, allProducts]);
 
   return (
     <div className="min-h-screen bg-gray-100 pb-14">
@@ -126,6 +106,9 @@ export default function AllProductsPage() {
                 product={p}
                 onAddToCart={() => addToCart(p)}
                 onOpenProduct={() => navigate(`/product/${p.id}`)}
+                addingId={addingId}
+                favorited={isFavorited(p.id)}
+                onToggleFavorite={toggleFavorite}
               />
             ))}
           </div>
@@ -160,9 +143,10 @@ export default function AllProductsPage() {
                   </div>
                   <button
                     onClick={e => { e.stopPropagation(); addToCart(p); }}
-                    className="mt-2 w-fit rounded bg-orange-500 hover:bg-orange-600 px-4 py-1.5 text-[12px] font-bold text-white transition-colors"
+                    disabled={addingId === p.id}
+                    className="mt-2 w-fit rounded bg-orange-500 hover:bg-orange-600 px-4 py-1.5 text-[12px] font-bold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Ajouter au panier
+                    {addingId === p.id ? 'Ajout...' : 'Ajouter au panier'}
                   </button>
                 </div>
               </div>

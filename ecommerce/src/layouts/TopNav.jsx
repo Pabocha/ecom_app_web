@@ -1,20 +1,13 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { ChevronDown, ChevronRight, Heart, Box, Search, ShoppingCart, User } from "lucide-react";
+import { ChevronDown, ChevronRight, Box, Search, ShoppingCart, User, MessageSquare } from "lucide-react";
 import CategorySelectorModal from "@/layouts/CategorySelectorModal.jsx";
+import SearchDropdown from "@/components/search/SearchDropdown";
+import { useConversations } from "@/features/chat/hooks/useConversations";
 
-const actionIconMap = { heart: Heart, box: Box };
+const actionIconMap = { box: Box };
 
 const actionPopovers = [
-  {
-    icon: "heart",
-    label: "Favoris",
-    title: "Vos favoris",
-    text: "Gardez vos produits et fournisseurs préférés sous la main.",
-    primary: "Voir les favoris",
-    secondary: "Collections",
-    links: ["Produits sauvegardés", "Vendeurs suivis"],
-  },
   {
     icon: "box",
     label: "Commandes",
@@ -26,25 +19,29 @@ const actionPopovers = [
   },
 ];
 
-export default function TopNav({ cartCount, onCartOpen, user, onLogout }) {
+export default function TopNav({ cartCount, user, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchTab, setSearchTab] = useState("Produits");
+  const searchRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const { unreadTotal } = useConversations();
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
+  const handleSearch = (e, forcedQuery) => {
+    if (e?.preventDefault) e.preventDefault();
+    const q = forcedQuery || searchQuery;
+    if (q.trim()) {
       navigate(
-        `/search?q=${encodeURIComponent(searchQuery)}&type=${searchTab}`,
+        `/search?q=${encodeURIComponent(q.trim())}`,
       );
       setSearchQuery("");
+      setSearchDropdownOpen(false);
     }
   };
 
-  const handleSelectCategory = (subcat) => {
-    navigate(`/search?q=${encodeURIComponent(subcat)}&type=Produits`);
+  const handleSelectCategory = (slug) => {
+    navigate(`/category/${slug}`);
   };
 
   return (
@@ -60,49 +57,40 @@ export default function TopNav({ cartCount, onCartOpen, user, onLogout }) {
 
         {/* Search */}
         <div className="flex-1 max-w-[680px]">
-          <div className="flex gap-0 mb-1.5">
-            {["Produits", "Fournisseurs", "RFQ"].map((t) => (
-              <span
-                key={t}
-                onClick={() => setSearchTab(t)}
-                className={`text-[12px] pr-2.5 cursor-pointer transition-colors ${
-                  searchTab === t
-                    ? "text-orange-500 font-bold"
-                    : "text-gray-400 hover:text-gray-200"
-                }`}
+          <div ref={searchRef} className="relative">
+            <form
+              onSubmit={handleSearch}
+              className="flex bg-white rounded overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setCategoryModalOpen(true)}
+                className="px-3 text-[13px] text-gray-700 border-r border-gray-200 flex items-center gap-1 bg-gray-100 whitespace-nowrap cursor-pointer hover:bg-gray-200 transition-colors"
               >
-                <span
-                  className={`inline-block ${searchTab === t ? "border-b-2 border-orange-500" : "border-b-2 border-transparent"}`}
-                >
-                  {t}
-                </span>
-              </span>
-            ))}
-          </div>
-          <form
-            onSubmit={handleSearch}
-            className="flex bg-white rounded overflow-hidden"
-          >
-            <button
-              type="button"
-              onClick={() => setCategoryModalOpen(true)}
-              className="px-3 text-[13px] text-gray-700 border-r border-gray-200 flex items-center gap-1 bg-gray-100 whitespace-nowrap cursor-pointer hover:bg-gray-200 transition-colors"
-            >
-              Toutes catégories <ChevronDown size={12} />
-            </button>
-            <input
-              className="flex-1 border-none outline-none px-3.5 py-2.5 text-[14px] text-gray-800"
-              placeholder={`Rechercher des ${searchTab.toLowerCase()}...`}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+                Toutes catégories <ChevronDown size={12} />
+              </button>
+              <input
+                className="flex-1 border-none outline-none px-3.5 py-2.5 text-[14px] text-gray-800"
+                placeholder="Rechercher des produits..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => setSearchDropdownOpen(true)}
+              />
+              <button
+                type="submit"
+                className="bg-orange-500 hover:bg-orange-600 text-white px-5 text-[15px] transition-colors"
+              >
+                <Search size={16} />
+              </button>
+            </form>
+            <SearchDropdown
+              query={searchQuery}
+              onQueryChange={(q) => setSearchQuery(q)}
+              onSubmit={(q) => handleSearch(null, q)}
+              isOpen={searchDropdownOpen}
+              onClose={() => setSearchDropdownOpen(false)}
             />
-            <button
-              type="submit"
-              className="bg-orange-500 hover:bg-orange-600 text-white px-5 text-[15px] transition-colors"
-            >
-              <Search size={16} />
-            </button>
-          </form>
+          </div>
         </div>
 
         {/* Actions */}
@@ -166,6 +154,13 @@ export default function TopNav({ cartCount, onCartOpen, user, onLogout }) {
                         className="flex items-center justify-between px-4 py-2.5 text-[12px] font-semibold text-gray-500 hover:bg-orange-50 hover:text-orange-500"
                       >
                         Mes commandes
+                        <ChevronRight size={12} />
+                      </Link>
+                      <Link
+                        to="/devis"
+                        className="flex items-center justify-between px-4 py-2.5 text-[12px] font-semibold text-gray-500 hover:bg-orange-50 hover:text-orange-500"
+                      >
+                        Mes devis
                         <ChevronRight size={12} />
                       </Link>
                       <Link
@@ -268,15 +263,9 @@ export default function TopNav({ cartCount, onCartOpen, user, onLogout }) {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 p-3">
-                      {label === 'Commandes' ? (
-                        <button onClick={() => navigate('/profile/orders')} className="rounded bg-orange-500 px-3 py-2 text-[12px] font-black text-white hover:bg-orange-600">
-                          {primary}
-                        </button>
-                      ) : (
-                      <button className="rounded bg-orange-500 px-3 py-2 text-[12px] font-black text-white hover:bg-orange-600">
+                      <button onClick={() => navigate('/profile/orders')} className="rounded bg-orange-500 px-3 py-2 text-[12px] font-black text-white hover:bg-orange-600">
                         {primary}
                       </button>
-                      )}
                       <button className="rounded border border-gray-200 px-3 py-2 text-[12px] font-bold text-gray-600 hover:border-orange-300 hover:text-orange-500">
                         {secondary}
                       </button>
@@ -301,9 +290,23 @@ export default function TopNav({ cartCount, onCartOpen, user, onLogout }) {
             }
           )}
 
+          {/* Messages */}
+          <button
+            onClick={() => navigate('/messages')}
+            className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-white rounded hover:bg-white/10 transition-colors relative"
+          >
+            <MessageSquare size={18} className="text-orange-300" />
+            <span className="text-[11px]">Messages</span>
+            {unreadTotal > 0 && (
+              <span className="absolute top-0.5 right-1 bg-red-500 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center">
+                {unreadTotal > 9 ? '9+' : unreadTotal}
+              </span>
+            )}
+          </button>
+
           {/* Cart */}
           <button
-            onClick={onCartOpen}
+            onClick={() => navigate('/cart')}
             className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-white rounded hover:bg-white/10 transition-colors relative"
           >
             <ShoppingCart size={18} className="text-orange-300" />

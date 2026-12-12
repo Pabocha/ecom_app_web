@@ -1,14 +1,54 @@
-import { Clock, CheckCircle, XCircle, Package, Truck, MapPin, CreditCard } from 'lucide-react';
+import { Clock, CheckCircle, XCircle, Package, Truck, RotateCcw, Send, Warehouse } from 'lucide-react';
 
 export const ORDER_STATUS = {
-  pending: { label: 'En cours', color: 'bg-amber-100 text-amber-700', icon: Clock },
+  pending: { label: 'En attente', color: 'bg-amber-100 text-amber-700', icon: Clock },
+  processing: { label: 'En traitement', color: 'bg-blue-100 text-blue-700', icon: Package },
+  deposited: { label: 'Déposée en entrepôt', color: 'bg-purple-100 text-purple-700', icon: Warehouse },
+  shipped: { label: 'Expédiée', color: 'bg-indigo-100 text-indigo-700', icon: Send },
+  in_transit: { label: 'En transit', color: 'bg-purple-100 text-purple-700', icon: Truck },
   delivered: { label: 'Livrée', color: 'bg-green-100 text-green-700', icon: CheckCircle },
   cancelled: { label: 'Annulée', color: 'bg-red-100 text-red-700', icon: XCircle },
+  returned: { label: 'Retournée', color: 'bg-orange-100 text-orange-700', icon: RotateCcw },
+  partially_returned: { label: 'Partiellement retournée', color: 'bg-orange-100 text-orange-700', icon: RotateCcw },
 };
 
-export const ORDER_TABS = ['Toutes', 'En cours', 'Livrées', 'Annulées'];
+// MODIFICATION ICI — Un onglet par statut backend (9 statuts) + Toutes
+export const ORDER_TABS = [
+  { key: 'all', label: 'Toutes', status: null },
+  { key: 'pending', label: 'En attente', status: 'pending' },
+  { key: 'processing', label: 'En traitement', status: 'processing' },
+  { key: 'deposited', label: 'Déposée en entrepôt', status: 'deposited' },
+  { key: 'shipped', label: 'Expédiée', status: 'shipped' },
+  { key: 'in_transit', label: 'En transit', status: 'in_transit' },
+  { key: 'delivered', label: 'Livrée', status: 'delivered' },
+  { key: 'cancelled', label: 'Annulée', status: 'cancelled' },
+  { key: 'returned', label: 'Retournée', status: 'returned' },
+  { key: 'partially_returned', label: 'Partiellement retournée', status: 'partially_returned' },
+];
 
-const now = '2025-06-19T10:00:00Z';
+export const RETURN_REASONS = [
+  { key: 'defective', label: 'Produit défectueux' },
+  { key: 'wrong_item', label: 'Mauvais article reçu' },
+  { key: 'damaged', label: 'Article endommagé' },
+  { key: 'not_as_described', label: 'Ne correspond pas à la description' },
+  { key: 'changed_mind', label: "Changement d'avis" },
+  { key: 'other', label: 'Autre' },
+];
+
+export const RETURN_REASON_LABELS = RETURN_REASONS.reduce((acc, r) => {
+  acc[r.key] = r.label;
+  return acc;
+}, {});
+
+export const RETURN_STATUS = {
+  pending: { label: 'En attente', color: 'bg-amber-100 text-amber-700' },
+  approved: { label: 'Approuvé', color: 'bg-green-100 text-green-700' },
+  rejected: { label: 'Rejeté', color: 'bg-red-100 text-red-700' },
+  shipped_back: { label: 'Renvoyé par le client', color: 'bg-blue-100 text-blue-700' },
+  received: { label: 'Reçu par le vendeur', color: 'bg-indigo-100 text-indigo-700' },
+  completed: { label: 'Terminé', color: 'bg-emerald-100 text-emerald-700' },
+  cancelled: { label: 'Annulé par le client', color: 'bg-gray-100 text-gray-600' },
+};
 
 export const mockOrders = [
   {

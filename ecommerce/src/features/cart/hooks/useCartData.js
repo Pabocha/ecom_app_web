@@ -56,13 +56,14 @@ export function useCartData() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: CART_ITEMS_QUERY_KEY }),
   });
 
-  const addToCart = (product) => {
-    if (product?.has_variant && !product.selectedVariants && !product.variant_id) {
+  // options : { onSuccess, onError } pour que l'appelant affiche le vrai resultat.
+  const addToCart = (product, options) => {
+    if (product?.has_variant && !product.variant_id) {
       openVariant(product);
       return;
     }
     setAddingId(product.id);
-    addMutation.mutate(product);
+    addMutation.mutate(product, options);
   };
 
   const changeQty = (id, delta) => {

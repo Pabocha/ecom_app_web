@@ -14,6 +14,7 @@ import { useProductReviews } from '@/features/reviews/hooks/useProductReviews';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { useFavoriteState, useToggleFavorite, useFavoriteCards } from '@/features/favorites/hooks/useFavorites';
 import { useUIStore } from '@/stores/uiStore';
+import BuyNowModal from '@/features/order/components/BuyNowModal';
 
 const TABS = ["Description", "Caractéristiques", "Prix volume", "Avis", "Questions"];
 const RATING_BG = ["bg-red-500", "bg-orange-400", "bg-yellow-400", "bg-lime-400", "bg-green-500"];
@@ -23,9 +24,16 @@ export default function ProductDetailPage({ product, onClose, onAddToCart, addin
   const [tab, setTab] = useState(TABS[0]);
   const [selImg, setSelImg] = useState(null);
   const [selIndices, setSelIndices] = useState([0]);
-  const [qty, setQty] = useState(1);  
+  const [qty, setQty] = useState(1);
+  const [qtyForProduct, setQtyForProduct] = useState(null);
+  // La quantite de depart respecte la quantite minimale de commande du produit.
+  if (product?.id && qtyForProduct !== product.id) {
+    setQtyForProduct(product.id);
+    setQty(Math.max(1, Number(product.min_order_quantity) || 1));
+  }
   const [expanded, setExpanded] = useState(false);
   const [toast, setToast] = useState(null);
+  const [buyNowItem, setBuyNowItem] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -132,6 +140,17 @@ export default function ProductDetailPage({ product, onClose, onAddToCart, addin
   const countdown = getCountdownParts(promoEndAt, now);
   const soldPct = getSoldPercentage(product);
 
+  // Variante choisie : son stock et son prix specifique priment sur ceux du produit.
+  const hasVariants = !!detail.variantData;
+  const selectedLeaf = hasVariants ? getLeafVariant(detail.variantData, selIndices) : null;
+  const availableStock = hasVariants ? Number(selectedLeaf?.stock_quantity ?? 0) : Number(detail.stock ?? 0);
+  const moq = Math.max(1, Number(product.min_order_quantity) || 1);
+  const canBuy = availableStock >= moq && (!hasVariants || !!selectedLeaf);
+  const shownPricing = pricing.type !== 'promo' && selectedLeaf?.price_override != null
+    ? { ...pricing, mainPrice: formatPrice(selectedLeaf.price_override), oldPrice: null }
+    : pricing;
+  const safeQty = Math.min(Math.max(qty, moq), Math.max(availableStock, moq));
+
   const handleLevelClick = (level, idx) => {
     setSelIndices(updateLevelSelection(selIndices, level, idx));
   };
@@ -140,24 +159,62 @@ export default function ProductDetailPage({ product, onClose, onAddToCart, addin
   ? product?.galerie_images?.[selImg]?.image 
   : (product?.image);
 
-  const afterAdd = () => {
-    const leaf = getLeafVariant(detail.variantData, selIndices);
+  const getSelectedVariants = () => {
     const selectedVariants = {};
     detail.variantData?.attrInfo?.forEach((attr, i) => {
       selectedVariants[attr.code] = getOptionsAtLevel(detail.variantData, selIndices, i)?.[selIndices[i]]?.value;
     });
-    onAddToCart({
-      ...product,
-      qty,
-      selectedVariants,
-      cartKey: `${product.id}-${leaf?.id || selIndices.join('-')}`,
-    });
-    setToast('Produit ajouté au panier');
+    return selectedVariants;
   };
 
+  const addSelectionToCart = (onDone) => {
+    if (!canBuy) return;
+    const selectedVariants = getSelectedVariants();
+    onAddToCart(
+      {
+        ...product,
+        qty: safeQty,
+        selectedVariants,
+        // Sans variant_id, le backend recevait le produit parent et refusait l'ajout
+        // (« Ce produit a des variantes ») alors que l'ecran affichait « ajouté au panier ».
+        ...(selectedLeaf ? { variant_id: selectedLeaf.id } : {}),
+        cartKey: `${product.id}-${selectedLeaf?.id || 'simple'}`,
+      },
+      {
+        onSuccess: () => {
+          setToast('Produit ajouté au panier');
+          onDone?.();
+        },
+        onError: (error) => {
+          const data = error?.response?.data;
+          const msg = data?.detail || data?.error || (Array.isArray(data?.non_field_errors) ? data.non_field_errors[0] : null)
+            || (Array.isArray(data) ? data[0] : null) || "Impossible d'ajouter ce produit au panier.";
+          setToast(msg);
+        },
+      },
+    );
+  };
+
+  const afterAdd = () => addSelectionToCart();
+
+  // Achat direct : commande et paiement dans une modale, sans passer par le panier.
   const handleBuyNow = () => {
-    afterAdd();
-    onClose();
+    if (!canBuy) return;
+    if (!isAuthenticated) {
+      useUIStore.getState().openLoginModal();
+      return;
+    }
+    const labels = detail.variantData?.attrInfo || [];
+    const selected = getSelectedVariants();
+    const variantLabel = labels.map((a) => `${a.name}: ${selected[a.code] ?? '—'}`).join(' · ');
+    setBuyNowItem({
+      productId: product.id,
+      variantId: selectedLeaf?.id || null,
+      name: product.name,
+      image: product.image,
+      variantLabel: hasVariants ? variantLabel : '',
+      qty: safeQty,
+    });
   };
 
   return (
@@ -290,7 +347,7 @@ export default function ProductDetailPage({ product, onClose, onAddToCart, addin
 
             {/* Price */}
             {/* MODIFICATION ICI — prix depuis pricing_display de l'API */}
-            <div className="flex items-end gap-3 mb-4"><div className="font-['Barlow_Condensed'] text-[38px] font-black text-orange-500 leading-none">{pricing.mainPrice}</div>{pricing.oldPrice && <div className="text-[16px] text-gray-400 line-through mb-1">{pricing.oldPrice}</div>}{discountPct && <span className="rounded bg-red-100 px-2 py-1 text-[12px] font-black text-red-600 mb-1">{discountPct}</span>}</div>
+            <div className="flex items-end gap-3 mb-4"><div className="font-['Barlow_Condensed'] text-[38px] font-black text-orange-500 leading-none">{shownPricing.mainPrice}</div>{shownPricing.oldPrice && <div className="text-[16px] text-gray-400 line-through mb-1">{shownPricing.oldPrice}</div>}{discountPct && <span className="rounded bg-red-100 px-2 py-1 text-[12px] font-black text-red-600 mb-1">{discountPct}</span>}</div>
 
             {/* Volume Pricing — MODIFICATION ICI : tous les paliers affichés directement */}
             {detail.volumePricing?.length > 0 && (
@@ -373,21 +430,21 @@ export default function ProductDetailPage({ product, onClose, onAddToCart, addin
               </div>
             ) : (
               /* Stock */
-              <div className="mb-4"><div className="flex justify-between text-[12px] mb-1"><span className="text-gray-500">Disponibilité</span><span className="font-bold text-green-600">{detail.stock > 0 ? `${detail.stock} en stock` : 'Épuisé'}</span></div>{detail.stock > 0 && <div className="h-2 bg-gray-100 rounded-full overflow-hidden"><div className="h-full bg-gradient-to-r from-green-400 to-green-500 rounded-full" style={{ width: `${Math.min((detail.stock / 100) * 100, 100)}%` }} /></div>}</div>
+              <div className="mb-4"><div className="flex justify-between text-[12px] mb-1"><span className="text-gray-500">Disponibilité</span><span className={`font-bold ${canBuy ? 'text-green-600' : 'text-red-500'}`}>{availableStock > 0 ? `${availableStock} en stock` : 'Épuisé'}</span></div>{availableStock > 0 && <div className="h-2 bg-gray-100 rounded-full overflow-hidden"><div className="h-full bg-gradient-to-r from-green-400 to-green-500 rounded-full" style={{ width: `${Math.min((availableStock / 100) * 100, 100)}%` }} /></div>}{moq > 1 && <div className="text-[11px] text-gray-500 mt-1">Commande minimale : {moq} unités{availableStock > 0 && availableStock < moq ? ' — stock insuffisant pour cette variante' : ''}</div>}</div>
             )}
 
             {/* Qty + Add to Cart + Buy Now */}
             <div className="flex items-center gap-3 mb-3">
               <div className="flex items-center border border-gray-200 rounded">
-                <button onClick={() => setQty(Math.max(1, qty - 1))} className="px-3 py-2.5 text-gray-500 hover:text-orange-500 font-bold">−</button>
-                <span className="px-4 py-2.5 text-[14px] font-black border-x border-gray-200">{qty}</span>
-                <button onClick={() => setQty(qty + 1)} className="px-3 py-2.5 text-gray-500 hover:text-orange-500 font-bold">+</button>
+                <button onClick={() => setQty(Math.max(moq, safeQty - 1))} disabled={safeQty <= moq} className="px-3 py-2.5 text-gray-500 hover:text-orange-500 font-bold disabled:opacity-30">−</button>
+                <span className="px-4 py-2.5 text-[14px] font-black border-x border-gray-200">{safeQty}</span>
+                <button onClick={() => setQty(Math.min(availableStock, safeQty + 1))} disabled={safeQty >= availableStock} className="px-3 py-2.5 text-gray-500 hover:text-orange-500 font-bold disabled:opacity-30">+</button>
               </div>
-              <button onClick={afterAdd} className="flex-1 bg-orange-500 hover:bg-orange-600 text-white py-3 rounded text-[14px] font-black transition-colors flex items-center justify-center gap-2" disabled={detail.stock === 0 || addingId === product?.id}>
+              <button onClick={afterAdd} className="flex-1 bg-orange-500 hover:bg-orange-600 text-white py-3 rounded text-[14px] font-black transition-colors flex items-center justify-center gap-2" disabled={!canBuy || addingId === product?.id}>
                 {addingId === product?.id ? <LoadingSpinner size={16} className="text-white" /> : <><ShoppingCart size={16} /> Ajouter</>}
               </button>
-              <button onClick={handleBuyNow} className="bg-[#0d1b2a] hover:bg-[#1a2e45] text-white py-3 px-5 rounded text-[14px] font-black transition-colors flex items-center justify-center gap-2 shrink-0" disabled={detail.stock === 0}>
-                <Zap size={16} /> Acheter
+              <button onClick={handleBuyNow} className="bg-[#0d1b2a] hover:bg-[#1a2e45] text-white py-3 px-5 rounded text-[14px] font-black transition-colors flex items-center justify-center gap-2 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed" disabled={!canBuy || isOwnShop} title={isOwnShop ? "Votre propre boutique" : undefined}>
+                <Zap size={16} /> Acheter maintenant
               </button>
             </div>
 
@@ -478,6 +535,7 @@ export default function ProductDetailPage({ product, onClose, onAddToCart, addin
           </div>
         </div>
       )}
+      {buyNowItem && <BuyNowModal item={buyNowItem} onClose={() => setBuyNowItem(null)} />}
     </div>
   );
 }

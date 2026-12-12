@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '@/utils/constants';
+import { useAuthStore } from '@/stores/authStore';
 
 function buildSocketUrl(userId) {
-  const base = new URL(API_BASE_URL);
+  // API_BASE_URL peut etre relatif ('/api') : on le resout par rapport a la page.
+  const base = new URL(API_BASE_URL, window.location.origin);
   const protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${base.host}/ws/users/${userId}/chat/`;
+  // Le navigateur ne peut pas envoyer d'en-tete Authorization sur un WebSocket :
+  // le backend authentifie le socket avec l'access token passe en query string.
+  const token = useAuthStore.getState().access;
+  const query = token ? `?token=${encodeURIComponent(token)}` : '';
+  return `${protocol}//${base.host}/ws/users/${userId}/chat/${query}`;
 }
 
 export function useChatSocket(userId, { onMessage, onStatus } = {}) {
@@ -13,6 +19,7 @@ export function useChatSocket(userId, { onMessage, onStatus } = {}) {
   const [lastSeenMap, setLastSeenMap] = useState({});
   const wsRef = useRef(null);
   const retryRef = useRef(0);
+  const retryTimerRef = useRef(null);
   const connectRef = useRef(null);
   const onMessageRef = useRef(null);
   const onStatusRef = useRef(null);
@@ -54,7 +61,8 @@ export function useChatSocket(userId, { onMessage, onStatus } = {}) {
       if (wsRef.current !== ws) return;
       const delay = Math.min(1000 * 2 ** retryRef.current, 15000);
       retryRef.current += 1;
-      setTimeout(() => connectRef.current?.(), delay);
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => connectRef.current?.(), delay);
     };
 
     ws.onerror = () => {
@@ -74,6 +82,7 @@ export function useChatSocket(userId, { onMessage, onStatus } = {}) {
     if (!userId) return;
     connect();
     return () => {
+      clearTimeout(retryTimerRef.current);
       const ws = wsRef.current;
       if (ws) {
         ws.onclose = null;

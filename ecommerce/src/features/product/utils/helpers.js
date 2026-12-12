@@ -11,7 +11,6 @@ export function extractVariantData(tree) {
   
   const attrInfo = (tree.structure || []).map(code => {
     const attr = leaf?.attributes?.find(a => a.attribute_code === code);
-    console.log(`trouvaille : ${leaf?.attributes}`)
     return {
       code,
       name: attr?.attribute_name || code,
@@ -254,7 +253,7 @@ export function buildSpecs(p) {
 // Construit les données de prix par paliers pour l'affichage
 export function buildVolumePricing(priceTiers, pricingDisplay) {
   return (priceTiers || []).map((tier, i, arr) => {
-    const base = pricingDisplay?.price || tier.price;
+    const base = pricingDisplay?.base_price ?? pricingDisplay?.price ?? tier.price;
     const economia = tier.max_quantity ? `Éco. ${Math.round((1 - tier.price / base) * 100)}%` : '';
     return {
       qty: `${tier.min_quantity}${tier.max_quantity ? '-' + tier.max_quantity : '+'}`,
@@ -270,7 +269,11 @@ export function buildDetailFromApi(productDetail) {
   const variantData = extractVariantData(productDetail.variant_tree);
   const volumePricing = buildVolumePricing(productDetail.price_tiers, productDetail.pricing_display);
   const specs = buildSpecs(productDetail);
-  const stock = productDetail.stock_quantity ?? productDetail.total_stock ?? 0;
+  // Produit a variantes : le stock produit n'est pas utilise, c'est la somme des variantes
+  // (le stock de la variante choisie est lu dans la page via getLeafVariant).
+  const stock = variantData
+    ? (productDetail.total_stock ?? 0)
+    : (productDetail.stock_quantity ?? productDetail.total_stock ?? 0);
   const features = Array.isArray(productDetail.features) ? productDetail.features : [];
 
   return {

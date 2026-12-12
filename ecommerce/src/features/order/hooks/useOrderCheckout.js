@@ -1,7 +1,19 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { orderService } from '@/features/order/services/orderService';
+
+// Les erreurs DRF arrivent sous forme { champ: "msg" } ou { champ: ["msg"] } : on extrait un message lisible.
+function extractApiError(error) {
+  const data = error?.response?.data;
+  if (!data) return error?.message || null;
+  if (typeof data === 'string') return data;
+  if (data.detail || data.error) return data.detail || data.error;
+  const first = Object.values(data)[0];
+  if (Array.isArray(first)) return typeof first[0] === 'string' ? first[0] : JSON.stringify(first[0]);
+  if (typeof first === 'string') return first;
+  return error?.message || null;
+}
 
 function buildOrderLines(items = []) {
   return items.map((item) => {
@@ -19,12 +31,13 @@ export function useOrderCheckout({
   shippingMethod = 'standard',
   transportMode = 'road',
   couponCode = '',
-  couponDiscount = 0,
   paymentDetails = {},
   clearMutation,
 } = {}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Commande deja creee mais paiement echoue : on ne la recree pas au clic suivant.
+  const pendingOrderRef = useRef(null);
 
   const orderLines = useMemo(() => buildOrderLines(cartItems), [cartItems]);
 
@@ -35,7 +48,6 @@ export function useOrderCheckout({
         origin_address: selectedAddress.id,
         shipping_method: shippingMethod,
         transport_mode: transportMode,
-        discount: couponCode ? 0 : (couponDiscount || 0),
         coupon_code: couponCode || '',
         order_lines: orderLines,
       });
@@ -60,19 +72,22 @@ export function useOrderCheckout({
       if (!paymentDetails.last_name?.trim()) throw new Error('Le nom est requis pour le paiement');
       if (!paymentDetails.phone_number?.trim()) throw new Error('Le numéro de téléphone est requis pour le paiement');
 
-      const createPayload = {
-        origin_address: selectedAddress.id,
-        shipping_method: isInternational ? null : shippingMethod,
-        transport_mode: transportMode,
-        discount: couponCode ? 0 : (couponDiscount || 0),
-        coupon_code: couponCode || '',
-        order_lines: orderLines,
-      };
+      let order = pendingOrderRef.current;
+      if (!order) {
+        const createPayload = {
+          origin_address: selectedAddress.id,
+          shipping_method: isInternational ? null : shippingMethod,
+          transport_mode: effectiveTransportMode,
+          coupon_code: couponCode || '',
+          order_lines: orderLines,
+        };
 
-      const createResp = await orderService.placeOrder(createPayload);
-      const order = createResp?.data || createResp;
+        const createResp = await orderService.placeOrder(createPayload);
+        order = createResp?.data || createResp;
 
-      if (!order?.id) throw new Error('Réponse invalide du serveur lors de la création');
+        if (!order?.id) throw new Error('Réponse invalide du serveur lors de la création');
+        pendingOrderRef.current = order;
+      }
 
       const payPayload = {
         payment_method: [paymentMethod.apiId],
@@ -81,8 +96,14 @@ export function useOrderCheckout({
         phone_number: paymentDetails.phone_number.trim(),
       };
 
-      await orderService.payOrder(order.id, payPayload);
+      try {
+        await orderService.payOrder(order.id, payPayload);
+      } catch (err) {
+        err.orderId = order.id;
+        throw err;
+      }
 
+      pendingOrderRef.current = null;
       return order;
     },
     onSuccess: async (order) => {
@@ -96,9 +117,13 @@ export function useOrderCheckout({
       queryClient.invalidateQueries({ queryKey: ['cart-items'] });
       navigate('/order-success', { replace: true, state: { orderId: order.id, orderNumber: order.order_number } });
     },
-    onError: async (error, _variables, context) => {
-      if (context?.orderId) {
-        navigate('/profile/orders/' + context.orderId, {
+    onError: async (error) => {
+      if (error?.orderId) {
+        // La commande existe (stock reserve) mais le paiement a echoue : on envoie
+        // l'acheteur sur sa commande pour qu'il relance le paiement, sans doublon.
+        pendingOrderRef.current = null;
+        queryClient.invalidateQueries({ queryKey: ['cart-items'] });
+        navigate('/profile/orders/' + error.orderId, {
           replace: true,
           state: { error: 'Le paiement a échoué. Veuillez réessayer depuis la page de la commande.' },
         });
@@ -114,6 +139,6 @@ export function useOrderCheckout({
     submitMutation,
     submitOrder: submitMutation.mutate,
     isPending: submitMutation.isPending,
-    error: submitMutation.error?.response?.data?.detail || submitMutation.error?.message || null,
+    error: submitMutation.error ? extractApiError(submitMutation.error) : null,
   };
 }

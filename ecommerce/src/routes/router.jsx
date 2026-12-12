@@ -75,7 +75,7 @@ function ProductDetailRoute() {
     <ProductDetailPage
       product={product}
       onClose={() => navigate(-1)}
-      onAddToCart={(p) => addToCart(p)}
+      onAddToCart={(p, options) => addToCart(p, options)}
       addingId={addingId}
       onOpenProduct={(p) => navigate(`/product/${p.id}`)}
       onOpenShop={(shopId) => navigate(`/shop/${shopId}`)}

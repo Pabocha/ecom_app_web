@@ -19,7 +19,7 @@ export function useConversations() {
 
   useChatSocket(userId, {
     onMessage: (data) => {
-      if (data.action === 'message' || data.action === 'quote') {
+      if (data.action === 'message' || data.action === 'quote' || data.action === 'new_room') {
         queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
       }
     },

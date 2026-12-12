@@ -94,7 +94,7 @@ export default function OrderDetailPage({ order }) {
           </h3>
           <div className="divide-y divide-gray-100">
             {lines.map((line) => (
-              <div key={line.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+              <div key={line.id} className={`flex items-center gap-4 py-3 first:pt-0 last:pb-0 ${line.is_cancelled ? 'opacity-50' : ''}`}>
                 <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-50 shrink-0">
                   {line.product_image ? (
                     <img src={line.product_image} alt={line.product_name} className="w-full h-full object-cover" />
@@ -103,7 +103,14 @@ export default function OrderDetailPage({ order }) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-bold text-[#0d1b2a]">{line.product_name}</div>
+                  <div className="text-[13px] font-bold text-[#0d1b2a]">
+                    {line.product_name}
+                    {line.is_cancelled && (
+                      <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-black text-red-600 align-middle">
+                        Annulé par {line.shop_name || 'la boutique'}
+                      </span>
+                    )}
+                  </div>
                   {line.variant_options?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-1">
                       {line.variant_options.map((opt, i) => (
@@ -117,7 +124,7 @@ export default function OrderDetailPage({ order }) {
                   <div className="text-[12px] text-gray-400 mt-0.5">Quantité : {line.quantity}</div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-[14px] font-['Barlow_Condensed'] font-black text-[#0d1b2a]">{formatPrice(line.unit_price * line.quantity)}</div>
+                  <div className={`text-[14px] font-['Barlow_Condensed'] font-black text-[#0d1b2a] ${line.is_cancelled ? 'line-through' : ''}`}>{formatPrice(line.unit_price * line.quantity)}</div>
                   <div className="text-[11px] text-gray-400">{formatPrice(line.unit_price)} / unité</div>
                 </div>
               </div>
@@ -145,7 +152,7 @@ export default function OrderDetailPage({ order }) {
           <div className="space-y-2 text-[13px]">
             <div className="flex justify-between">
               <span className="text-gray-500">Sous-total</span>
-              <span className="font-bold text-[#0d1b2a]">{formatPrice(lines.reduce((sum, l) => sum + l.unit_price * l.quantity, 0))}</span>
+              <span className="font-bold text-[#0d1b2a]">{formatPrice(lines.filter((l) => !l.is_cancelled).reduce((sum, l) => sum + l.unit_price * l.quantity, 0))}</span>
             </div>
             {order.discount > 0 && (
               <div className="flex justify-between text-green-600">
